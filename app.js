@@ -1,18 +1,70 @@
 (function () {
-  const { days, gyms, classes } = window.GYM_DATA;
+  const { days, gyms, classes, shortTitles } = window.GYM_DATA;
   const gymMap = Object.fromEntries(gyms.map((g) => [g.id, g]));
+  const dayByJs = Object.fromEntries(days.map((d) => [d.jsDay, d]));
+  const dayByKey = Object.fromEntries(days.map((d) => [d.key, d]));
 
-  // Eindeutige ID für jeden Kurs (für Merken / Favoriten)
   const indexedClasses = classes.map((c, idx) => ({
     ...c,
-    uid: `${c.gym}_${c.day}_${c.time}_${c.title}_${idx}`
+    uid: `${c.gym}_${c.day}_${c.time}_${c.title}_${idx}`,
+    shortTitle: shortTitles[c.title] || c.title
   }));
 
   const allDisciplines = Array.from(new Set(indexedClasses.map((c) => c.discipline))).sort((a, b) =>
     a.localeCompare(b, "de")
   );
 
-  // Prüfen, ob Kurse zwischen 13:00 und 16:00 liegen (sonst Mittagspause komprimieren!)
+  // ===== Datums-Helfer (liest echtes heutiges Datum vom Gerät!) =====
+  function getTodayMidnight() {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+
+  function addDays(dateObj, offset) {
+    const d = new Date(dateObj);
+    d.setDate(d.getDate() + offset);
+    return d;
+  }
+
+  function isSameDay(a, b) {
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  }
+
+  function formatShortDate(dateObj) {
+    return `${dateObj.getDate()}.${dateObj.getMonth() + 1}.`;
+  }
+
+  function formatFullDate(dateObj) {
+    return dateObj.toLocaleDateString("de-AT", {
+      weekday: "short",
+      day: "numeric",
+      month: "short"
+    });
+  }
+
+  function formatDateCompact(dateObj) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+    const d = String(dateObj.getDate()).padStart(2, "0");
+    return `${y}${m}${d}`;
+  }
+
+  // Nächstes reales Datum für einen Wochentag (für .ics Export)
+  function getNextDateForDayKey(dayKey) {
+    const targetJsDay = dayByKey[dayKey].jsDay;
+    const today = getTodayMidnight();
+    const diff = (targetJsDay - today.getDay() + 7) % 7;
+    return addDays(today, diff);
+  }
+
+  // Montag dieser Woche berechnen
+  function getMondayOfCurrentWeek() {
+    const today = getTodayMidnight();
+    const day = today.getDay(); // 0=So, 1=Mo, ...
+    const diffToMon = day === 0 ? -6 : 1 - day;
+    return addDays(today, diffToMon);
+  }
+
   function timeToMinutes(timeStr) {
     const [h, m] = timeStr.split(":").map(Number);
     return h * 60 + m;
@@ -25,41 +77,8 @@
     return `${String(endH).padStart(2, "0")}:${String(endM).padStart(2, "0")}`;
   }
 
-  const hasMiddayClasses = indexedClasses.some((c) => {
-    const s = timeToMinutes(c.time);
-    const e = s + c.duration;
-    return !(e <= 13 * 60 || s >= 16 * 60);
-  });
-
-  // Komprimierte Zeitachse: 08:00–13:00 (300m) + 22m visueller Pausenstreifen + 16:00–21:00 (300m)
-  const COMPRESS_MIDDAY = !hasMiddayClasses;
-  const START_MIN = 8 * 60;   // 08:00
-  const BREAK_START = 13 * 60; // 13:00
-  const BREAK_END = 16 * 60;   // 16:00
-  const END_MIN = 21 * 60;     // 21:00
-  const BREAK_VISUAL_MIN = 24;
-  const TOTAL_VISUAL_MIN = COMPRESS_MIDDAY
-    ? (BREAK_START - START_MIN) + BREAK_VISUAL_MIN + (END_MIN - BREAK_END)
-    : END_MIN - START_MIN;
-
-  function minuteToPercent(min) {
-    const clamped = Math.max(START_MIN, Math.min(END_MIN, min));
-    if (!COMPRESS_MIDDAY) {
-      return ((clamped - START_MIN) / TOTAL_VISUAL_MIN) * 100;
-    }
-    if (clamped <= BREAK_START) {
-      return ((clamped - START_MIN) / TOTAL_VISUAL_MIN) * 100;
-    }
-    if (clamped < BREAK_END) {
-      const ratio = (clamped - BREAK_START) / (BREAK_END - BREAK_START);
-      return (((BREAK_START - START_MIN) + ratio * BREAK_VISUAL_MIN) / TOTAL_VISUAL_MIN) * 100;
-    }
-    const visual = (BREAK_START - START_MIN) + BREAK_VISUAL_MIN + (clamped - BREAK_END);
-    return (visual / TOTAL_VISUAL_MIN) * 100;
-  }
-
-  // Persistente Einstellungen
-  const STORAGE_KEY = "mcfit_wien_v3_prefs";
+  // ===== Gespeicherte Nutzer-Einstellungen =====
+  const STORAGE_KEY = "mcfit_wien_v4_prefs";
   function loadPrefs() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -79,7 +98,7 @@
           starredIds: Array.from(state.starredIds),
           onlyStarred: state.onlyStarred,
           timeFilter: state.timeFilter,
-          viewMode: state.viewMode,
+          viewDays: state.viewDays,
           theme: state.theme
         })
       );
@@ -88,9 +107,8 @@
     }
   }
 
-  const jsDayToKey = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-  const todayKey = jsDayToKey[new Date().getDay()] || "MO";
   const saved = loadPrefs();
+  const isSmallScreen = window.innerWidth <= 720;
 
   const state = {
     selectedGyms: new Set(saved?.selectedGyms || gyms.map((g) => g.id)),
@@ -99,22 +117,26 @@
     onlyStarred: Boolean(saved?.onlyStarred),
     timeFilter: saved?.timeFilter || "all",
     searchQuery: "",
-    viewMode: saved?.viewMode || "week",
-    activeListDay: todayKey,
+    // Standard: 3 Tage auf dem Handy (super lesbar ab heute), Woche auf Desktop
+    viewDays: saved?.viewDays || (isSmallScreen ? 3 : 7),
+    dayOffset: 0, // 0 = heute (für 1-Tag & 3-Tage Ansicht)
     coursesDrawerOpen: false,
     theme: saved?.theme || "light",
     activeModalEvent: null
   };
 
-  // DOM Referenzen
-  const viewWeekBtn = document.getElementById("viewWeekBtn");
-  const viewListBtn = document.getElementById("viewListBtn");
-  const weekViewEl = document.getElementById("weekView");
-  const listViewEl = document.getElementById("listView");
-  const gcalHeaderEl = document.getElementById("gcalHeader");
-  const gcalBodyEl = document.getElementById("gcalBody");
-  const listDayTabsEl = document.getElementById("listDayTabs");
-  const listCardsContainerEl = document.getElementById("listCardsContainer");
+  // DOM Elemente
+  const todayLabelEl = document.getElementById("todayLabel");
+  const view1Btn = document.getElementById("view1Btn");
+  const view3Btn = document.getElementById("view3Btn");
+  const view7Btn = document.getElementById("view7Btn");
+  const dayNavBar = document.getElementById("dayNavBar");
+  const prevDayBtn = document.getElementById("prevDayBtn");
+  const todayJumpBtn = document.getElementById("todayJumpBtn");
+  const nextDayBtn = document.getElementById("nextDayBtn");
+
+  const calHeaderEl = document.getElementById("calHeader");
+  const calGridEl = document.getElementById("calGrid");
 
   const gymFiltersEl = document.getElementById("gymFilters");
   const disciplineFiltersEl = document.getElementById("disciplineFilters");
@@ -150,7 +172,6 @@
   const eventModalStarBtn = document.getElementById("eventModalStarBtn");
   const eventModalIcsBtn = document.getElementById("eventModalIcsBtn");
 
-  const hoverCardEl = document.getElementById("hoverCard");
   const themeToggleBtn = document.getElementById("themeToggleBtn");
   const themeIcon = document.getElementById("themeIcon");
   const toastEl = document.getElementById("toast");
@@ -166,7 +187,7 @@
     clearTimeout(showToast._timer);
     showToast._timer = setTimeout(() => {
       toastEl.classList.remove("show");
-    }, 2600);
+    }, 2400);
   }
 
   function matchesTimeFilter(timeStr, filter) {
@@ -186,61 +207,11 @@
       if (!matchesTimeFilter(item.time, state.timeFilter)) return false;
       if (q) {
         const gym = gymMap[item.gym];
-        const hay = `${item.title} ${item.discipline} ${gym.name} ${gym.badge}`.toLowerCase();
+        const hay = `${item.title} ${item.shortTitle} ${item.discipline} ${gym.name} ${gym.badge}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }
-
-  // Überlappende Kurse eines Tages sauber in Spalten aufteilen
-  function layoutDayEvents(dayItems) {
-    const events = dayItems
-      .map((item) => {
-        const start = timeToMinutes(item.time);
-        const end = start + item.duration;
-        return { item, start, end, col: 0, totalCols: 1 };
-      })
-      .sort((a, b) => a.start - b.start || b.end - a.end || a.item.gym.localeCompare(b.item.gym));
-
-    const clusters = [];
-    let current = [];
-    let clusterEnd = -1;
-
-    for (const ev of events) {
-      if (current.length === 0 || ev.start < clusterEnd) {
-        current.push(ev);
-        clusterEnd = Math.max(clusterEnd, ev.end);
-      } else {
-        clusters.push(current);
-        current = [ev];
-        clusterEnd = ev.end;
-      }
-    }
-    if (current.length > 0) clusters.push(current);
-
-    for (const cluster of clusters) {
-      const colEnds = [];
-      for (const ev of cluster) {
-        let placed = -1;
-        for (let c = 0; c < colEnds.length; c++) {
-          if (colEnds[c] <= ev.start) {
-            placed = c;
-            colEnds[c] = ev.end;
-            break;
-          }
-        }
-        if (placed === -1) {
-          placed = colEnds.length;
-          colEnds.push(ev.end);
-        }
-        ev.col = placed;
-      }
-      for (const ev of cluster) {
-        ev.totalCols = colEnds.length;
-      }
-    }
-    return events;
   }
 
   function toggleStar(uid) {
@@ -254,13 +225,16 @@
     }
     savePrefs();
     updateControlBadges();
-    renderAllViews();
+    renderCalendar();
   }
 
   function updateControlBadges() {
     const discCount = state.selectedDisciplines.size;
     coursesCountBadge.textContent = discCount === allDisciplines.length ? "Alle" : `${discCount}/${allDisciplines.length}`;
-    toggleCoursesBtn.classList.toggle("active", discCount !== allDisciplines.length || state.timeFilter !== "all" || Boolean(state.searchQuery.trim()));
+    toggleCoursesBtn.classList.toggle(
+      "active",
+      discCount !== allDisciplines.length || state.timeFilter !== "all" || Boolean(state.searchQuery.trim())
+    );
 
     const starCount = state.starredIds.size;
     starredCountBadge.textContent = String(starCount);
@@ -284,7 +258,7 @@
           </div>
           <div class="gym-dir-actions">
             <a class="maps-link" href="${gym.mapsUrl}" target="_blank" rel="noopener noreferrer">
-              In Google Maps öffnen ↗
+              Google Maps ↗
             </a>
             <button class="solo-btn" type="button" data-solo-gym="${gym.id}">
               Nur dieses Studio
@@ -301,9 +275,10 @@
         state.selectedGyms = new Set([id]);
         savePrefs();
         renderGymChips();
-        renderAllViews();
+        renderDisciplineChips();
+        renderCalendar();
         gymsModal.classList.add("hidden");
-        showToast(`Zeige nur ${gymMap[id].name}`);
+        showToast(`Zeige nur ${gymMap[id].shortName}`);
       });
     });
   }
@@ -323,7 +298,7 @@
             title="Klick: Ein/Aus · Doppelklick: Nur ${gym.name}"
           >
             <span class="studio-dot"></span>
-            <span>${gym.badge} · ${gym.shortName}</span>
+            <span>${gym.shortName}</span>
           </button>
         `;
       })
@@ -339,7 +314,8 @@
         }
         savePrefs();
         renderGymChips();
-        renderAllViews();
+        renderDisciplineChips();
+        renderCalendar();
       });
 
       btn.addEventListener("dblclick", () => {
@@ -347,14 +323,14 @@
         state.selectedGyms = new Set([id]);
         savePrefs();
         renderGymChips();
-        renderAllViews();
+        renderDisciplineChips();
+        renderCalendar();
         showToast(`Nur ${gymMap[id].shortName} ausgewählt`);
       });
     });
   }
 
   function renderDisciplineChips() {
-    // Anzahl pro Kursart (in aktuell gewählten Studios)
     const counts = {};
     for (const c of indexedClasses) {
       if (state.selectedGyms.has(c.gym)) {
@@ -391,52 +367,14 @@
         savePrefs();
         updateControlBadges();
         renderDisciplineChips();
-        renderAllViews();
+        renderCalendar();
       });
     });
   }
 
-  function showHoverCard(item, e) {
-    if (window.innerWidth <= 820) return;
-    const gym = gymMap[item.gym];
-    const dayObj = days.find((d) => d.key === item.day);
-    const endTime = addMinutes(item.time, item.duration);
-    const starred = state.starredIds.has(item.uid);
-
-    hoverCardEl.style.setProperty("--hc-border", gym.borderColor);
-    hoverCardEl.innerHTML = `
-      <div class="hc-top">
-        <span class="gym-badge" style="background: ${gym.color}; color: ${gym.textColor}">${gym.badge}</span>
-        <span class="hc-time">${dayObj.short} · ${item.time}–${endTime} (${item.duration}m)</span>
-      </div>
-      <div class="hc-title">${starred ? "★ " : ""}${item.title}</div>
-      <div class="hc-gym">${gym.name}</div>
-      <div class="hc-hint">Klick für Details, Merken &amp; .ics</div>
-    `;
-    hoverCardEl.classList.remove("hidden");
-    positionHoverCard(e);
-  }
-
-  function positionHoverCard(e) {
-    const pad = 14;
-    const w = 240;
-    const h = 115;
-    let x = e.clientX + pad;
-    let y = e.clientY + pad;
-    if (x + w > window.innerWidth - 8) x = e.clientX - w - pad;
-    if (y + h > window.innerHeight - 8) y = e.clientY - h - pad;
-    hoverCardEl.style.left = `${Math.max(8, x)}px`;
-    hoverCardEl.style.top = `${Math.max(8, y)}px`;
-  }
-
-  function hideHoverCard() {
-    hoverCardEl.classList.add("hidden");
-  }
-
   function openEventModal(item) {
-    hideHoverCard();
     const gym = gymMap[item.gym];
-    const dayObj = days.find((d) => d.key === item.day);
+    const dayObj = dayByKey[item.day];
     const endTime = addMinutes(item.time, item.duration);
     const isStarred = state.starredIds.has(item.uid);
 
@@ -456,241 +394,238 @@
     eventModal.classList.remove("hidden");
   }
 
-  // ===== Render: Google-Kalender Wochenansicht =====
-  function renderWeekView(byDay) {
-    gcalHeaderEl.innerHTML =
-      `<div class="gcal-corner">Zeit</div>` +
-      days
-        .map((d) => {
-          const isToday = d.key === todayKey;
-          const count = byDay[d.key].length;
-          return `
-            <button type="button" class="gcal-day-head ${isToday ? "is-today" : ""}" data-jump-day="${d.key}" title="${d.label} in der Tagesliste öffnen">
-              <span class="day-label-full">${d.label}</span>
-              <span class="day-label-short">${d.short}</span>
-              <span class="day-pill-count">${count}</span>
-            </button>
-          `;
-        })
-        .join("");
+  // ===== Sichtbare Tage für 1 Tag / 3 Tage / Woche berechnen =====
+  function getDisplayedDays() {
+    const today = getTodayMidnight();
+    const list = [];
 
-    gcalHeaderEl.querySelectorAll("[data-jump-day]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.activeListDay = btn.getAttribute("data-jump-day");
-        setViewMode("list");
-      });
-    });
-
-    // Zeitmarkierungen & Rasterlinien
-    const hoursToShow = COMPRESS_MIDDAY
-      ? [8, 9, 10, 11, 12, 16, 17, 18, 19, 20]
-      : [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
-
-    let timeLabelsHtml = "";
-    let gridLinesHtml = "";
-
-    hoursToShow.forEach((h) => {
-      const topPct = minuteToPercent(h * 60);
-      const halfPct = minuteToPercent(h * 60 + 30);
-      const firstCls = h === 8 ? "first-slot" : "";
-      timeLabelsHtml += `<div class="time-label ${firstCls}" style="top: ${topPct}%">${String(h).padStart(2, "0")}:00</div>`;
-      gridLinesHtml += `<div class="grid-hour" style="top: ${topPct}%"></div>`;
-      gridLinesHtml += `<div class="grid-half" style="top: ${halfPct}%"></div>`;
-    });
-
-    if (COMPRESS_MIDDAY) {
-      const breakTop = minuteToPercent(BREAK_START);
-      const breakBottom = minuteToPercent(BREAK_END);
-      const breakMid = (breakTop + breakBottom) / 2;
-      const breakHeight = breakBottom - breakTop;
-      timeLabelsHtml += `<div class="time-break-label" style="top: ${breakMid}%">13–16</div>`;
-      gridLinesHtml += `<div class="midday-band" style="top: ${breakTop}%; height: ${breakHeight}%;"></div>`;
+    if (state.viewDays === 7) {
+      const monday = getMondayOfCurrentWeek();
+      for (let i = 0; i < 7; i++) {
+        const d = addDays(monday, i);
+        list.push({ date: d, dayMeta: dayByJs[d.getDay()], isToday: isSameDay(d, today) });
+      }
+    } else {
+      const count = state.viewDays; // 1 oder 3
+      for (let i = 0; i < count; i++) {
+        const d = addDays(today, state.dayOffset + i);
+        list.push({ date: d, dayMeta: dayByJs[d.getDay()], isToday: isSameDay(d, today) });
+      }
     }
-
-    // Aktuelle Uhrzeit-Linie
-    const now = new Date();
-    const nowMin = now.getHours() * 60 + now.getMinutes();
-    const showNow = nowMin >= START_MIN && nowMin <= END_MIN;
-    const nowTop = minuteToPercent(nowMin);
-
-    const isDark = state.theme === "dark";
-    const laidOutByDay = {};
-
-    const colsHtml = days
-      .map((d) => {
-        const isToday = d.key === todayKey;
-        const laidOut = layoutDayEvents(byDay[d.key]);
-        laidOutByDay[d.key] = laidOut;
-
-        const eventsHtml = laidOut
-          .map((ev, idx) => {
-            const { item, start, end, col, totalCols } = ev;
-            const gym = gymMap[item.gym];
-            const topPct = minuteToPercent(start);
-            const bottomPct = minuteToPercent(end);
-            const heightPct = Math.max(2.6, bottomPct - topPct);
-            const leftPct = (col / totalCols) * 100;
-            const widthPct = (1 / totalCols) * 100;
-            const isStarred = state.starredIds.has(item.uid);
-
-            const bgColor = isDark ? gym.darkBg : gym.lightBg;
-            const txtColor = gym.id === "neu" ? "#111827" : isDark ? "#F8FAFC" : "#0F172A";
-
-            return `
-              <button
-                type="button"
-                class="gcal-event gym-${gym.id} ${isStarred ? "is-starred" : ""}"
-                style="top: ${topPct}%; height: ${heightPct}%; left: calc(${leftPct}% + 1.5px); width: calc(${widthPct}% - 3px); --ev-bg: ${bgColor}; --ev-border: ${gym.borderColor}; --ev-text: ${txtColor};"
-                data-ev-day="${d.key}"
-                data-ev-idx="${idx}"
-              >
-                <div class="ev-row1">
-                  ${isStarred ? `<span class="ev-star">★</span>` : ""}
-                  <span class="ev-badge" style="background: ${gym.color}; color: ${gym.textColor}">${gym.badge}</span>
-                  <span class="ev-title">${item.title}</span>
-                </div>
-                <div class="ev-row2">${item.time} · ${gym.shortName}</div>
-              </button>
-            `;
-          })
-          .join("");
-
-        const nowEl = isToday && showNow ? `<div class="now-line" style="top: ${nowTop}%"></div>` : "";
-        return `
-          <div class="gcal-day-col ${isToday ? "is-today" : ""}">
-            ${gridLinesHtml}
-            ${nowEl}
-            ${eventsHtml}
-          </div>
-        `;
-      })
-      .join("");
-
-    gcalBodyEl.innerHTML = `<div class="gcal-time-col">${timeLabelsHtml}</div>` + colsHtml;
-
-    gcalBodyEl.querySelectorAll(".gcal-event").forEach((btn) => {
-      const dayKey = btn.getAttribute("data-ev-day");
-      const idx = Number(btn.getAttribute("data-ev-idx"));
-      const ev = laidOutByDay[dayKey]?.[idx];
-      if (!ev) return;
-
-      btn.addEventListener("click", () => openEventModal(ev.item));
-      btn.addEventListener("mouseenter", (e) => showHoverCard(ev.item, e));
-      btn.addEventListener("mousemove", positionHoverCard);
-      btn.addEventListener("mouseleave", hideHoverCard);
-    });
+    return list;
   }
 
-  // ===== Render: Tageslisten-Ansicht =====
-  function renderListView(byDay) {
-    listDayTabsEl.innerHTML = days
-      .map((d) => {
-        const active = state.activeListDay === d.key;
-        const count = byDay[d.key].length;
-        return `
-          <button type="button" class="list-day-tab ${active ? "active" : ""}" data-list-day="${d.key}">
-            <span>${d.short}</span>
-            <span class="mini-badge">${count}</span>
-          </button>
-        `;
-      })
-      .join("");
-
-    listDayTabsEl.querySelectorAll("[data-list-day]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.activeListDay = btn.getAttribute("data-list-day");
-        renderListView(byDay);
-      });
-    });
-
-    const list = [...byDay[state.activeListDay]].sort(
-      (a, b) => a.time.localeCompare(b.time) || a.gym.localeCompare(b.gym)
-    );
-
-    if (list.length === 0) {
-      listCardsContainerEl.innerHTML = `<div class="empty-state">Keine Kurse für diesen Tag mit den aktuellen Filtern.</div>`;
-      return;
-    }
-
-    listCardsContainerEl.innerHTML = list
-      .map((item) => {
-        const gym = gymMap[item.gym];
-        const endTime = addMinutes(item.time, item.duration);
-        const isStarred = state.starredIds.has(item.uid);
-        return `
-          <article class="list-card gym-${gym.id}" style="--lc-border: ${gym.borderColor}">
-            <div class="lc-left">
-              <div class="lc-time-box">
-                <div class="lc-time">${item.time}–${endTime}</div>
-                <div class="lc-dur">${item.duration} Min.</div>
-              </div>
-              <div class="lc-info">
-                <div class="lc-title">${item.title}</div>
-                <div class="lc-studio">
-                  <span class="gym-badge" style="background: ${gym.color}; color: ${gym.textColor}">${gym.badge}</span>
-                  <span>${gym.name}</span>
-                </div>
-              </div>
-            </div>
-            <div class="lc-actions">
-              <button class="btn btn-star ${isStarred ? "starred" : ""}" type="button" data-list-star="${item.uid}">
-                ${isStarred ? "★ Gemerkt" : "☆ Merken"}
-              </button>
-              <button class="btn btn-ghost" type="button" data-list-ics="${item.uid}">+ .ics</button>
-            </div>
-          </article>
-        `;
-      })
-      .join("");
-
-    listCardsContainerEl.querySelectorAll("[data-list-star]").forEach((btn) => {
-      btn.addEventListener("click", () => toggleStar(btn.getAttribute("data-list-star")));
-    });
-
-    listCardsContainerEl.querySelectorAll("[data-list-ics]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const uid = btn.getAttribute("data-list-ics");
-        const item = indexedClasses.find((c) => c.uid === uid);
-        if (!item) return;
-        exportSingleClass(item);
-      });
-    });
-  }
-
-  function setViewMode(mode) {
-    state.viewMode = mode;
-    savePrefs();
-    const isWeek = mode === "week";
-    weekViewEl.classList.toggle("hidden", !isWeek);
-    listViewEl.classList.toggle("hidden", isWeek);
-    viewWeekBtn.classList.toggle("active", isWeek);
-    viewListBtn.classList.toggle("active", !isWeek);
-    viewWeekBtn.setAttribute("aria-selected", String(isWeek));
-    viewListBtn.setAttribute("aria-selected", String(!isWeek));
-    renderAllViews();
-  }
-
-  function renderAllViews() {
+  // ===== Kalender rendern (gestapelte Kacheln ohne Zeitlineal) =====
+  function renderCalendar() {
     const filtered = getFilteredClasses();
     visibleCountEl.textContent = String(filtered.length);
-    exportVisibleSub.textContent = `${filtered.length} aktuell sichtbare Kurse`;
+    exportVisibleSub.textContent = `${filtered.length} wöchentliche Kurse`;
 
     const byDay = Object.fromEntries(days.map((d) => [d.key, []]));
     for (const item of filtered) {
       if (byDay[item.day]) byDay[item.day].push(item);
     }
-
-    if (state.viewMode === "week") {
-      renderWeekView(byDay);
-    } else {
-      renderListView(byDay);
+    for (const k of Object.keys(byDay)) {
+      byDay[k].sort((a, b) => a.time.localeCompare(b.time) || a.gym.localeCompare(b.gym));
     }
+
+    const displayed = getDisplayedDays();
+    const cols = displayed.length;
+    const isDark = state.theme === "dark";
+
+    // Datums-Navigation nur bei 1 Tag & 3 Tage anzeigen
+    dayNavBar.classList.toggle("hidden", state.viewDays === 7);
+    if (state.viewDays !== 7) {
+      todayJumpBtn.textContent = state.dayOffset === 0 ? "Heute" : "Zu Heute";
+    }
+
+    // Spaltenzahl setzen
+    calHeaderEl.style.setProperty("--cols", String(cols));
+    calGridEl.style.setProperty("--cols", String(cols));
+    calGridEl.className = `cal-grid mode-${cols}`;
+
+    // Kopfzeile mit Wochentag + echtem Datum
+    calHeaderEl.innerHTML = displayed
+      .map(({ date, dayMeta, isToday }) => {
+        const count = byDay[dayMeta.key].length;
+        const nameLabel = cols === 1 ? dayMeta.label : cols === 3 ? dayMeta.label : dayMeta.short;
+        return `
+          <button
+            type="button"
+            class="cal-day-head ${isToday ? "is-today" : ""}"
+            data-head-date="${date.toISOString()}"
+            title="${dayMeta.label}, ${formatShortDate(date)} öffnen"
+          >
+            <div class="dh-top">
+              <span class="dh-weekday">${nameLabel}</span>
+              <span class="dh-date">${formatShortDate(date)}</span>
+            </div>
+            <span class="dh-count">${count} ${count === 1 ? "Kurs" : "Kurse"}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    // Klick auf Spaltenkopf in Woche/3-Tage springt direkt in 1-Tag für genau dieses Datum
+    if (cols > 1) {
+      calHeaderEl.querySelectorAll("[data-head-date]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const clicked = new Date(btn.getAttribute("data-head-date"));
+          const today = getTodayMidnight();
+          const diffDays = Math.round((clicked - today) / (1000 * 60 * 60 * 24));
+          state.dayOffset = diffDays;
+          setViewDays(1);
+        });
+      });
+    }
+
+    // ===== 1-Tag-Ansicht (Komfort-Karten mit Direkt-Aktionen) =====
+    if (cols === 1) {
+      const { dayMeta } = displayed[0];
+      const items = byDay[dayMeta.key];
+      if (items.length === 0) {
+        calGridEl.innerHTML = `<div class="empty-col">Keine Kurse für ${dayMeta.label} mit den aktuellen Filtern.</div>`;
+        return;
+      }
+
+      let html = `<div class="day1-wrap">`;
+      let addedEveningSep = false;
+      let hadMorning = false;
+
+      items.forEach((item) => {
+        const hr = Number(item.time.split(":")[0]);
+        if (hr < 13) hadMorning = true;
+        if (hr >= 16 && hadMorning && !addedEveningSep) {
+          html += `<div class="session-divider">Abend</div>`;
+          addedEveningSep = true;
+        }
+
+        const gym = gymMap[item.gym];
+        const endTime = addMinutes(item.time, item.duration);
+        const isStarred = state.starredIds.has(item.uid);
+
+        html += `
+          <article class="day1-card gym-${gym.id}" style="--ev-border: ${gym.borderColor}">
+            <div class="d1-main" data-open-uid="${item.uid}">
+              <div class="d1-time-col">
+                <div class="d1-time">${item.time}–${endTime}</div>
+                <div class="d1-dur">${item.duration} Min.</div>
+              </div>
+              <div class="d1-info">
+                <div class="d1-title">${item.title}</div>
+                <div class="d1-studio">
+                  <span class="gym-badge" style="background: ${gym.color}; color: ${gym.textColor}">${gym.badge}</span>
+                  <span>${gym.name}</span>
+                </div>
+              </div>
+            </div>
+            <div class="d1-actions">
+              <button class="btn btn-star ${isStarred ? "starred" : ""}" type="button" data-quick-star="${item.uid}">
+                ${isStarred ? "★" : "☆"}
+              </button>
+              <button class="btn btn-ghost" type="button" data-quick-ics="${item.uid}">+ .ics</button>
+            </div>
+          </article>
+        `;
+      });
+
+      html += `</div>`;
+      calGridEl.innerHTML = html;
+
+      calGridEl.querySelectorAll("[data-open-uid]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const item = indexedClasses.find((c) => c.uid === el.getAttribute("data-open-uid"));
+          if (item) openEventModal(item);
+        });
+      });
+
+      calGridEl.querySelectorAll("[data-quick-star]").forEach((btn) => {
+        btn.addEventListener("click", () => toggleStar(btn.getAttribute("data-quick-star")));
+      });
+
+      calGridEl.querySelectorAll("[data-quick-ics]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = indexedClasses.find((c) => c.uid === btn.getAttribute("data-quick-ics"));
+          if (item) exportSingleClass(item);
+        });
+      });
+      return;
+    }
+
+    // ===== 3-Tage & 7-Tage Ansicht (sauber übereinander gestapelte Kacheln) =====
+    const isWeek = cols === 7;
+
+    calGridEl.innerHTML = displayed
+      .map(({ dayMeta, isToday }) => {
+        const items = byDay[dayMeta.key];
+        if (items.length === 0) {
+          return `<div class="cal-col ${isToday ? "is-today" : ""}"><div class="empty-col">—</div></div>`;
+        }
+
+        let colHtml = "";
+        let hadMorning = false;
+        let addedEveningDivider = false;
+
+        items.forEach((item) => {
+          const hr = Number(item.time.split(":")[0]);
+          if (hr < 13) hadMorning = true;
+          if (hr >= 16 && hadMorning && !addedEveningDivider) {
+            colHtml += `<div class="session-divider">${isWeek ? "16+" : "Abend"}</div>`;
+            addedEveningDivider = true;
+          }
+
+          const gym = gymMap[item.gym];
+          const isStarred = state.starredIds.has(item.uid);
+          const bgColor = isDark ? gym.darkBg : gym.lightBg;
+          const txtColor = gym.id === "neu" ? "#111827" : isDark ? "#F8FAFC" : "#0F172A";
+          const displayTitle = isWeek ? item.shortTitle : item.title;
+          const endTime = addMinutes(item.time, item.duration);
+
+          colHtml += `
+            <button
+              type="button"
+              class="course-box gym-${gym.id} ${isStarred ? "is-starred" : ""}"
+              style="--ev-bg: ${bgColor}; --ev-border: ${gym.borderColor}; --ev-text: ${txtColor};"
+              data-open-uid="${item.uid}"
+              title="${item.time}–${endTime} · ${item.title} (${gym.name})"
+            >
+              <div class="cb-top">
+                <span class="cb-time">${isStarred ? "★" : ""}${item.time}${!isWeek ? ` <span class="cb-dur">· ${item.duration}m</span>` : ""}</span>
+                <span class="cb-badge" style="background: ${gym.color}; color: ${gym.textColor}">${gym.badge}</span>
+              </div>
+              <div class="cb-title">${displayTitle}</div>
+              ${!isWeek ? `<div class="cb-sub">${gym.shortName}</div>` : `<div class="cb-sub">${gym.shortName}</div>`}
+            </button>
+          `;
+        });
+
+        return `<div class="cal-col ${isToday ? "is-today" : ""}">${colHtml}</div>`;
+      })
+      .join("");
+
+    calGridEl.querySelectorAll("[data-open-uid]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = indexedClasses.find((c) => c.uid === btn.getAttribute("data-open-uid"));
+        if (item) openEventModal(item);
+      });
+    });
   }
 
-  // ===== .ics Export (Google Calendar / Apple Calendar / Outlook) =====
+  function setViewDays(num) {
+    state.viewDays = num;
+    savePrefs();
+    [view1Btn, view3Btn, view7Btn].forEach((b) => {
+      const active = Number(b.getAttribute("data-view")) === num;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    renderCalendar();
+  }
+
+  // ===== .ics Export (startet automatisch ab dem nächsten realen Datum!) =====
   function exportSingleClass(item) {
     const gym = gymMap[item.gym];
-    const dayObj = days.find((d) => d.key === item.day);
+    const dayObj = dayByKey[item.day];
     const safeTitle = item.title.replace(/[^a-zA-Z0-9äöüÄÖÜß]+/g, "_").replace(/^_|_$/g, "");
     const filename = `${gym.name.replace(/[^a-zA-Z0-9äöüÄÖÜß]+/g, "_")}_${dayObj.short}_${item.time.replace(":", "")}_${safeTitle}.ics`;
     downloadIcs([item], filename, `${item.title} (${gym.shortName})`);
@@ -698,13 +633,12 @@
   }
 
   function downloadIcs(classList, filename, calName) {
-    const dayDateMap = Object.fromEntries(days.map((d) => [d.key, d.sampleDate]));
     const nowStamp = new Date().toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
 
     const lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//McFIT Wien Wochenkursplan//DE",
+      "PRODID:-//McFIT Wien Kursplan//DE",
       "CALSCALE:GREGORIAN",
       "METHOD:PUBLISH",
       `X-WR-CALNAME:${calName}`,
@@ -731,7 +665,8 @@
 
     classList.forEach((item, idx) => {
       const gym = gymMap[item.gym];
-      const dateCompact = dayDateMap[item.day].replace(/-/g, "");
+      const nextDate = getNextDateForDayKey(item.day);
+      const dateCompact = formatDateCompact(nextDate);
       const startCompact = item.time.replace(":", "") + "00";
       const endCompact = addMinutes(item.time, item.duration).replace(":", "") + "00";
       const uid = `mcfit-${item.gym}-${item.day}-${item.time.replace(":", "")}-${idx}-${Date.now()}@mcfit-wien`;
@@ -766,8 +701,30 @@
   }
 
   // ===== Event-Listener =====
-  viewWeekBtn.addEventListener("click", () => setViewMode("week"));
-  viewListBtn.addEventListener("click", () => setViewMode("list"));
+  view1Btn.addEventListener("click", () => {
+    state.dayOffset = 0;
+    setViewDays(1);
+  });
+  view3Btn.addEventListener("click", () => {
+    state.dayOffset = 0;
+    setViewDays(3);
+  });
+  view7Btn.addEventListener("click", () => setViewDays(7));
+
+  prevDayBtn.addEventListener("click", () => {
+    state.dayOffset -= state.viewDays === 3 ? 1 : 1;
+    renderCalendar();
+  });
+
+  nextDayBtn.addEventListener("click", () => {
+    state.dayOffset += state.viewDays === 3 ? 1 : 1;
+    renderCalendar();
+  });
+
+  todayJumpBtn.addEventListener("click", () => {
+    state.dayOffset = 0;
+    renderCalendar();
+  });
 
   toggleCoursesBtn.addEventListener("click", () => {
     state.coursesDrawerOpen = !state.coursesDrawerOpen;
@@ -777,13 +734,13 @@
 
   starFilterBtn.addEventListener("click", () => {
     if (state.starredIds.size === 0 && !state.onlyStarred) {
-      showToast("Klicke auf einen Kurs im Kalender und tippe auf ☆ Merken.");
+      showToast("Tippe auf einen Kurs und wähle ☆ Merken.");
       return;
     }
     state.onlyStarred = !state.onlyStarred;
     savePrefs();
     updateControlBadges();
-    renderAllViews();
+    renderCalendar();
   });
 
   document.getElementById("gymsAllBtn").addEventListener("click", () => {
@@ -791,7 +748,7 @@
     savePrefs();
     renderGymChips();
     renderDisciplineChips();
-    renderAllViews();
+    renderCalendar();
   });
 
   document.getElementById("gymsNoneBtn").addEventListener("click", () => {
@@ -799,7 +756,7 @@
     savePrefs();
     renderGymChips();
     renderDisciplineChips();
-    renderAllViews();
+    renderCalendar();
   });
 
   document.getElementById("classesAllBtn").addEventListener("click", () => {
@@ -807,7 +764,7 @@
     savePrefs();
     updateControlBadges();
     renderDisciplineChips();
-    renderAllViews();
+    renderCalendar();
   });
 
   document.getElementById("classesNoneBtn").addEventListener("click", () => {
@@ -815,7 +772,7 @@
     savePrefs();
     updateControlBadges();
     renderDisciplineChips();
-    renderAllViews();
+    renderCalendar();
   });
 
   document.querySelectorAll(".time-pill").forEach((pill) => {
@@ -826,14 +783,14 @@
       state.timeFilter = pill.getAttribute("data-time");
       savePrefs();
       updateControlBadges();
-      renderAllViews();
+      renderCalendar();
     });
   });
 
   searchInput.addEventListener("input", (e) => {
     state.searchQuery = e.target.value;
     updateControlBadges();
-    renderAllViews();
+    renderCalendar();
   });
 
   // Export Dropdown
@@ -865,7 +822,7 @@
     exportMenu.classList.add("hidden");
     const starred = indexedClasses.filter((c) => state.starredIds.has(c.uid));
     if (starred.length === 0) {
-      showToast("Noch keine Kurse gemerkt. Klicke im Kalender auf Kurse zum Merken.");
+      showToast("Noch keine Kurse gemerkt.");
       return;
     }
     downloadIcs(starred, "McFIT_Wien_Meine_Auswahl.ics", "McFIT Wien Meine Kurse");
@@ -878,18 +835,17 @@
     state.onlyStarred = false;
     savePrefs();
     updateControlBadges();
-    renderAllViews();
+    renderCalendar();
     showToast("Gemerkte Auswahl geleert");
   });
 
-  // Studios Modal
+  // Modals
   toggleGymsBtn.addEventListener("click", () => gymsModal.classList.remove("hidden"));
   closeGymsModalBtn.addEventListener("click", () => gymsModal.classList.add("hidden"));
   gymsModal.addEventListener("click", (e) => {
     if (e.target === gymsModal) gymsModal.classList.add("hidden");
   });
 
-  // Kurs-Detail Modal
   closeEventModalBtn.addEventListener("click", () => eventModal.classList.add("hidden"));
   eventModal.addEventListener("click", (e) => {
     if (e.target === eventModal) eventModal.classList.add("hidden");
@@ -924,14 +880,15 @@
     state.theme = state.theme === "dark" ? "light" : "dark";
     applyTheme(state.theme);
     savePrefs();
-    renderAllViews();
+    renderCalendar();
   });
 
   // Initialisierung
+  todayLabelEl.textContent = formatFullDate(getTodayMidnight());
   applyTheme(state.theme);
   renderGymDirectory();
   renderGymChips();
   renderDisciplineChips();
   updateControlBadges();
-  setViewMode(state.viewMode);
+  setViewDays(state.viewDays);
 })();

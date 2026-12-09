@@ -1,18 +1,30 @@
-// McFIT Wien — Wöchentlicher Kursplan & Studio-Verzeichnis (v3)
+// McFIT Wien — Wöchentlicher Kursplan & Studio-Verzeichnis (v4)
 // Diese Datei kann jederzeit bearbeitet werden, um Kurse oder Studios zu aktualisieren.
 
 window.GYM_DATA = {
-  version: 3,
+  version: 4,
   timezone: "Europe/Vienna",
   days: [
-    { key: "MO", short: "Mo", label: "Montag", sampleDate: "2026-12-14" },
-    { key: "TU", short: "Di", label: "Dienstag", sampleDate: "2026-12-15" },
-    { key: "WE", short: "Mi", label: "Mittwoch", sampleDate: "2026-12-16" },
-    { key: "TH", short: "Do", label: "Donnerstag", sampleDate: "2026-12-10" },
-    { key: "FR", short: "Fr", label: "Freitag", sampleDate: "2026-12-11" },
-    { key: "SA", short: "Sa", label: "Samstag", sampleDate: "2026-12-12" },
-    { key: "SU", short: "So", label: "Sonntag", sampleDate: "2026-12-13" }
+    { key: "MO", jsDay: 1, short: "Mo", label: "Montag" },
+    { key: "TU", jsDay: 2, short: "Di", label: "Dienstag" },
+    { key: "WE", jsDay: 3, short: "Mi", label: "Mittwoch" },
+    { key: "TH", jsDay: 4, short: "Do", label: "Donnerstag" },
+    { key: "FR", jsDay: 5, short: "Fr", label: "Freitag" },
+    { key: "SA", jsDay: 6, short: "Sa", label: "Samstag" },
+    { key: "SU", jsDay: 0, short: "So", label: "Sonntag" }
   ],
+  // Kurznamen für kompakte Kacheln (Klick zeigt immer den vollen Namen)
+  shortTitles: {
+    "Bauch Beine Po": "BBP",
+    "Bauch Beine Po Express": "BBP Exp",
+    "Total Body Workout": "TBW",
+    "Hyrox Workout": "Hyrox",
+    "Mobility Express": "Mob. Exp",
+    "STRONG Nation®": "STRONG",
+    "McFIT: Step": "Step",
+    "Back (50min)": "Back 50",
+    "Zumba®": "Zumba"
+  },
   gyms: [
     {
       id: "neu",
@@ -74,7 +86,7 @@ window.GYM_DATA = {
       id: "jag",
       badge: "JÄG",
       name: "McFIT Wien Jägerstraße",
-      shortName: "Jägerstraße",
+      shortName: "Jägerstr.",
       address: "Jägerstraße 66, 1200 Wien",
       hours: "24 Stunden geöffnet",
       color: "#7C3AED",
