@@ -1,26 +1,42 @@
-// McFIT Vienna Weekly Class Schedule & Gym Directory
-// Edit this file anytime to add, remove, or update classes or locations.
+// McFIT Wien — Wöchentlicher Kursplan & Studio-Verzeichnis
+// Diese Datei kann jederzeit bearbeitet werden, um Kurse oder Studios hinzuzufügen oder zu ändern.
 
 window.GYM_DATA = {
   timezone: "Europe/Vienna",
+  startHour: 8,
+  endHour: 21,
   days: [
-    { key: "MO", short: "Mon", label: "Monday", sampleDate: "2026-12-14" },
-    { key: "TU", short: "Tue", label: "Tuesday", sampleDate: "2026-12-15" },
-    { key: "WE", short: "Wed", label: "Wednesday", sampleDate: "2026-12-16" },
-    { key: "TH", short: "Thu", label: "Thursday", sampleDate: "2026-12-10" },
-    { key: "FR", short: "Fri", label: "Friday", sampleDate: "2026-12-11" },
-    { key: "SA", short: "Sat", label: "Saturday", sampleDate: "2026-12-12" },
-    { key: "SU", short: "Sun", label: "Sunday", sampleDate: "2026-12-13" }
+    { key: "MO", short: "Mo", label: "Montag", sampleDate: "2026-12-14" },
+    { key: "TU", short: "Di", label: "Dienstag", sampleDate: "2026-12-15" },
+    { key: "WE", short: "Mi", label: "Mittwoch", sampleDate: "2026-12-16" },
+    { key: "TH", short: "Do", label: "Donnerstag", sampleDate: "2026-12-10" },
+    { key: "FR", short: "Fr", label: "Freitag", sampleDate: "2026-12-11" },
+    { key: "SA", short: "Sa", label: "Samstag", sampleDate: "2026-12-12" },
+    { key: "SU", short: "So", label: "Sonntag", sampleDate: "2026-12-13" }
   ],
   gyms: [
+    {
+      id: "neu",
+      badge: "NEU",
+      name: "McFIT Wien-Neubau",
+      shortName: "Neubau",
+      address: "Mariahilfer Str. 96, 1070 Wien",
+      hours: "24 Stunden geöffnet",
+      color: "#FACC15",
+      borderColor: "#CA8A04",
+      textColor: "#111827",
+      mapsUrl: "https://www.google.com/maps/search/?api=1&query=McFIT+Wien+Neubau+Mariahilfer+Str.+96+1070+Wien"
+    },
     {
       id: "vio",
       badge: "VIO",
       name: "McFIT Wien Vio Plaza",
       shortName: "Vio Plaza",
       address: "Schönbrunner Str. 230, 1120 Wien",
-      hours: "Open 24 hours",
-      color: "#D97706",
+      hours: "24 Stunden geöffnet",
+      color: "#DB2777",
+      borderColor: "#BE185D",
+      textColor: "#FFFFFF",
       mapsUrl: "https://www.google.com/maps/search/?api=1&query=McFIT+WIEN+VIO+PLAZA+Sch%C3%B6nbrunner+Str.+230+1120+Wien"
     },
     {
@@ -29,19 +45,11 @@ window.GYM_DATA = {
       name: "McFIT Wien-Lugnercity",
       shortName: "Lugnercity",
       address: "Gablenzg. 5/13, 1150 Wien",
-      hours: "Open 24 hours",
+      hours: "24 Stunden geöffnet",
       color: "#2563EB",
+      borderColor: "#1D4ED8",
+      textColor: "#FFFFFF",
       mapsUrl: "https://www.google.com/maps/search/?api=1&query=McFIT+Wien+Lugnercity+Gablenzgasse+5+1150+Wien"
-    },
-    {
-      id: "neu",
-      badge: "NEU",
-      name: "McFIT Wien-Neubau",
-      shortName: "Neubau",
-      address: "Mariahilfer Str. 96, 1070 Wien",
-      hours: "Open 24 hours",
-      color: "#059669",
-      mapsUrl: "https://www.google.com/maps/search/?api=1&query=McFIT+Wien+Neubau+Mariahilfer+Str.+96+1070+Wien"
     },
     {
       id: "wie",
@@ -49,8 +57,10 @@ window.GYM_DATA = {
       name: "McFIT Wien-Wienerberg",
       shortName: "Wienerberg",
       address: "Triester Str. 64, 1100 Wien",
-      hours: "Open 24 hours",
+      hours: "24 Stunden geöffnet",
       color: "#DC2626",
+      borderColor: "#B91C1C",
+      textColor: "#FFFFFF",
       mapsUrl: "https://www.google.com/maps/search/?api=1&query=McFIT+Wien+Wienerberg+Triester+Str.+64+1100+Wien"
     },
     {
@@ -59,8 +69,10 @@ window.GYM_DATA = {
       name: "McFIT Wien Jägerstraße",
       shortName: "Jägerstraße",
       address: "Jägerstraße 66, 1200 Wien",
-      hours: "Open 24 hours",
+      hours: "24 Stunden geöffnet",
       color: "#7C3AED",
+      borderColor: "#6D28D9",
+      textColor: "#FFFFFF",
       mapsUrl: "https://www.google.com/maps/search/?api=1&query=McFIT+Wien+J%C3%A4gerstra%C3%9Fe+66+1200+Wien"
     },
     {
@@ -69,8 +81,10 @@ window.GYM_DATA = {
       name: "McFIT Wien-Floridsdorf",
       shortName: "Floridsdorf",
       address: "Brünner Str. 73a, 1210 Wien",
-      hours: "Open 24 hours",
-      color: "#0891B2",
+      hours: "24 Stunden geöffnet",
+      color: "#0D9488",
+      borderColor: "#0F766E",
+      textColor: "#FFFFFF",
       mapsUrl: "https://www.google.com/maps/search/?api=1&query=McFIT+Wien+Floridsdorf+Br%C3%BCnner+Str.+73a+1210+Wien"
     }
   ],

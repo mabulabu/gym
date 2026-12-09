@@ -1,19 +1,21 @@
 (function () {
-  const { days, gyms, classes } = window.GYM_DATA;
+  const { days, gyms, classes, startHour, endHour } = window.GYM_DATA;
   const gymMap = Object.fromEntries(gyms.map((g) => [g.id, g]));
 
-  // Unique sorted disciplines
+  const START_MIN = startHour * 60; // 08:00 -> 480
+  const END_MIN = endHour * 60;     // 21:00 -> 1260
+  const TOTAL_MIN = END_MIN - START_MIN;
+
   const allDisciplines = Array.from(new Set(classes.map((c) => c.discipline))).sort((a, b) =>
-    a.localeCompare(b)
+    a.localeCompare(b, "de")
   );
 
-  const STORAGE_KEY = "mcfit_wien_schedule_prefs_v1";
+  const STORAGE_KEY = "mcfit_wien_gcal_de_v1";
 
   function loadPrefs() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return null;
-      return JSON.parse(raw);
+      return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
     }
@@ -31,13 +33,13 @@
         })
       );
     } catch {
-      // Ignore storage errors in private mode
+      // Ignorieren im privaten Modus
     }
   }
 
-  // Default mobile day to today's day of week
   const jsDayToKey = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
   const todayKey = jsDayToKey[new Date().getDay()] || "MO";
+  const isMobileInit = window.innerWidth <= 820;
 
   const saved = loadPrefs();
   const state = {
@@ -45,19 +47,22 @@
     selectedDisciplines: new Set(saved?.selectedDisciplines || allDisciplines),
     timeFilter: saved?.timeFilter || "all",
     searchQuery: "",
-    activeMobileDay: todayKey,
-    theme: saved?.theme || "light"
+    filtersVisible: !isMobileInit,
+    theme: saved?.theme || "light",
+    activeModalEvent: null
   };
 
-  // DOM Elements
+  // DOM-Elemente
+  const filtersPanel = document.getElementById("filtersPanel");
+  const toggleFiltersBtn = document.getElementById("toggleFiltersBtn");
   const gymDirectoryGrid = document.getElementById("gymDirectoryGrid");
   const gymsDrawer = document.getElementById("gymsDrawer");
   const toggleGymsBtn = document.getElementById("toggleGymsBtn");
   const closeGymsBtn = document.getElementById("closeGymsBtn");
   const gymFiltersEl = document.getElementById("gymFilters");
   const disciplineFiltersEl = document.getElementById("disciplineFilters");
-  const mobileDayNavEl = document.getElementById("mobileDayNav");
-  const scheduleBoardEl = document.getElementById("scheduleBoard");
+  const gcalHeaderEl = document.getElementById("gcalHeader");
+  const gcalBodyEl = document.getElementById("gcalBody");
   const visibleCountEl = document.getElementById("visibleCount");
   const downloadAllBtn = document.getElementById("downloadAllBtn");
   const searchInput = document.getElementById("searchInput");
@@ -65,9 +70,25 @@
   const themeIcon = document.getElementById("themeIcon");
   const toastEl = document.getElementById("toast");
 
+  // Kurs-Detail Modal Elemente
+  const eventModal = document.getElementById("eventModal");
+  const closeEventModalBtn = document.getElementById("closeEventModalBtn");
+  const eventModalBadge = document.getElementById("eventModalBadge");
+  const eventModalDayTime = document.getElementById("eventModalDayTime");
+  const eventModalTitle = document.getElementById("eventModalTitle");
+  const eventModalGym = document.getElementById("eventModalGym");
+  const eventModalAddress = document.getElementById("eventModalAddress");
+  const eventModalMaps = document.getElementById("eventModalMaps");
+  const eventModalIcsBtn = document.getElementById("eventModalIcsBtn");
+
   function applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
     themeIcon.textContent = theme === "dark" ? "☀️" : "🌙";
+  }
+
+  function applyFiltersVisibility() {
+    filtersPanel.classList.toggle("collapsed", !state.filtersVisible);
+    toggleFiltersBtn.setAttribute("aria-expanded", String(state.filtersVisible));
   }
 
   function showToast(msg) {
@@ -79,9 +100,13 @@
     }, 2800);
   }
 
-  function addMinutes(timeStr, minsToAdd) {
+  function timeToMinutes(timeStr) {
     const [h, m] = timeStr.split(":").map(Number);
-    const total = h * 60 + m + minsToAdd;
+    return h * 60 + m;
+  }
+
+  function addMinutes(timeStr, minsToAdd) {
+    const total = timeToMinutes(timeStr) + minsToAdd;
     const endH = Math.floor(total / 60) % 24;
     const endM = total % 60;
     return `${String(endH).padStart(2, "0")}:${String(endM).padStart(2, "0")}`;
@@ -111,25 +136,77 @@
     });
   }
 
-  // Render Gym Directory Drawer
+  // Überlappende Termine in Google-Kalender-Spalten anordnen
+  function layoutDayEvents(dayItems) {
+    const events = dayItems
+      .map((item) => {
+        const start = timeToMinutes(item.time);
+        const end = start + item.duration;
+        return { item, start, end, col: 0, totalCols: 1 };
+      })
+      .sort((a, b) => a.start - b.start || b.end - a.end || a.item.gym.localeCompare(b.item.gym));
+
+    // Zusammenhängende Kollisions-Cluster bilden
+    const clusters = [];
+    let currentCluster = [];
+    let clusterEnd = -1;
+
+    for (const ev of events) {
+      if (currentCluster.length === 0 || ev.start < clusterEnd) {
+        currentCluster.push(ev);
+        clusterEnd = Math.max(clusterEnd, ev.end);
+      } else {
+        clusters.push(currentCluster);
+        currentCluster = [ev];
+        clusterEnd = ev.end;
+      }
+    }
+    if (currentCluster.length > 0) clusters.push(currentCluster);
+
+    for (const cluster of clusters) {
+      const colEnds = [];
+      for (const ev of cluster) {
+        let placedCol = -1;
+        for (let c = 0; c < colEnds.length; c++) {
+          if (colEnds[c] <= ev.start) {
+            placedCol = c;
+            colEnds[c] = ev.end;
+            break;
+          }
+        }
+        if (placedCol === -1) {
+          placedCol = colEnds.length;
+          colEnds.push(ev.end);
+        }
+        ev.col = placedCol;
+      }
+      const total = colEnds.length;
+      for (const ev of cluster) {
+        ev.totalCols = total;
+      }
+    }
+
+    return events;
+  }
+
   function renderGymDirectory() {
     gymDirectoryGrid.innerHTML = gyms
       .map(
         (gym) => `
-        <article class="gym-dir-card" style="--gym-color: ${gym.color}">
+        <article class="gym-dir-card" style="--gym-border: ${gym.borderColor}">
           <div>
             <div class="gym-dir-title">
-              <span class="gym-badge" style="background: ${gym.color}">${gym.badge}</span>
+              <span class="gym-badge" style="background: ${gym.color}; color: ${gym.textColor}">${gym.badge}</span>
               <span>${gym.name}</span>
             </div>
             <p class="gym-dir-meta">${gym.address} · ${gym.hours}</p>
           </div>
           <div class="gym-dir-actions">
             <a class="maps-link" href="${gym.mapsUrl}" target="_blank" rel="noopener noreferrer">
-              Open in Google Maps ↗
+              In Google Maps öffnen ↗
             </a>
             <button class="solo-btn" type="button" data-solo-gym="${gym.id}">
-              Only this studio
+              Nur dieses Studio
             </button>
           </div>
         </article>
@@ -143,15 +220,14 @@
         state.selectedGyms = new Set([gymId]);
         savePrefs();
         renderGymChips();
-        renderSchedule();
+        renderCalendar();
         gymsDrawer.classList.add("hidden");
         toggleGymsBtn.setAttribute("aria-expanded", "false");
-        showToast(`Showing only ${gymMap[gymId].name}`);
+        showToast(`Zeige nur ${gymMap[gymId].name}`);
       });
     });
   }
 
-  // Render Gym Filter Chips
   function renderGymChips() {
     gymFiltersEl.innerHTML = gyms
       .map((gym) => {
@@ -160,7 +236,7 @@
           <button
             type="button"
             class="chip gym-chip ${active ? "active" : ""}"
-            style="--gym-color: ${gym.color}"
+            style="--gym-color: ${gym.color}; --gym-border: ${gym.borderColor}"
             data-gym="${gym.id}"
             aria-pressed="${active}"
           >
@@ -181,12 +257,11 @@
         }
         savePrefs();
         renderGymChips();
-        renderSchedule();
+        renderCalendar();
       });
     });
   }
 
-  // Render Discipline Filter Chips
   function renderDisciplineChips() {
     disciplineFiltersEl.innerHTML = allDisciplines
       .map((disc) => {
@@ -214,113 +289,142 @@
         }
         savePrefs();
         renderDisciplineChips();
-        renderSchedule();
+        renderCalendar();
       });
     });
   }
 
-  // Render Weekly Board & Mobile Day Tabs
-  function renderSchedule() {
+  function openEventModal(item) {
+    const gym = gymMap[item.gym];
+    const dayObj = days.find((d) => d.key === item.day);
+    const endTime = addMinutes(item.time, item.duration);
+
+    state.activeModalEvent = item;
+    eventModalBadge.textContent = gym.badge;
+    eventModalBadge.style.background = gym.color;
+    eventModalBadge.style.color = gym.textColor;
+    eventModalDayTime.textContent = `${dayObj.label} · ${item.time}–${endTime} Uhr (${item.duration} Min.)`;
+    eventModalTitle.textContent = item.title;
+    eventModalGym.textContent = gym.name;
+    eventModalAddress.textContent = gym.address;
+    eventModalMaps.href = gym.mapsUrl;
+
+    eventModal.classList.remove("hidden");
+  }
+
+  function renderCalendar() {
     const filtered = getFilteredClasses();
     visibleCountEl.textContent = filtered.length;
 
-    // Group by day and sort chronologically
     const byDay = Object.fromEntries(days.map((d) => [d.key, []]));
     for (const item of filtered) {
-      if (byDay[item.day]) {
-        byDay[item.day].push(item);
-      }
-    }
-    for (const dayKey of Object.keys(byDay)) {
-      byDay[dayKey].sort((a, b) => a.time.localeCompare(b.time) || a.gym.localeCompare(b.gym));
+      if (byDay[item.day]) byDay[item.day].push(item);
     }
 
-    // Mobile day tabs
-    mobileDayNavEl.innerHTML = days
+    // Kopfzeile Mo–So
+    gcalHeaderEl.innerHTML =
+      `<div class="gcal-corner">Zeit</div>` +
+      days
+        .map((d) => {
+          const isToday = d.key === todayKey;
+          const count = byDay[d.key].length;
+          return `
+            <div class="gcal-day-head ${isToday ? "is-today" : ""}">
+              <span class="day-name-full">${d.label}</span>
+              <span class="day-name-short">${d.short}</span>
+              <span class="day-head-count">${count}</span>
+            </div>
+          `;
+        })
+        .join("");
+
+    // Stundenlinien-HTML vorbereiten
+    const totalHours = endHour - startHour;
+    let timeLabelsHtml = "";
+    let gridLinesHtml = "";
+
+    for (let h = startHour; h < endHour; h++) {
+      const topPct = (((h - startHour) * 60) / TOTAL_MIN) * 100;
+      const halfPct = (((h - startHour) * 60 + 30) / TOTAL_MIN) * 100;
+      const firstClass = h === startHour ? "first-hour" : "";
+      timeLabelsHtml += `<div class="time-slot-label ${firstClass}" style="top: ${topPct}%">${String(h).padStart(2, "0")}:00</div>`;
+      gridLinesHtml += `<div class="hour-line" style="top: ${topPct}%"></div>`;
+      gridLinesHtml += `<div class="half-hour-line" style="top: ${halfPct}%"></div>`;
+    }
+
+    // Aktuelle Uhrzeit-Linie (Wien)
+    const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const showNowLine = nowMin >= START_MIN && nowMin <= END_MIN;
+    const nowTopPct = ((nowMin - START_MIN) / TOTAL_MIN) * 100;
+
+    // 7 Tagesspalten rendern
+    const laidOutByDay = {};
+    const dayColsHtml = days
       .map((d) => {
-        const count = byDay[d.key].length;
-        const active = state.activeMobileDay === d.key;
+        const isToday = d.key === todayKey;
+        const laidOut = layoutDayEvents(byDay[d.key]);
+        laidOutByDay[d.key] = laidOut;
+
+        const eventsHtml = laidOut
+          .map((ev, idx) => {
+            const { item, start, end, col, totalCols } = ev;
+            const gym = gymMap[item.gym];
+            const topPct = Math.max(0, ((start - START_MIN) / TOTAL_MIN) * 100);
+            const heightPct = Math.min(100 - topPct, ((end - start) / TOTAL_MIN) * 100);
+            const leftPct = (col / totalCols) * 100;
+            const widthPct = (1 / totalCols) * 100;
+            const endTime = addMinutes(item.time, item.duration);
+            const bgStyle =
+              gym.id === "neu"
+                ? ""
+                : `--ev-bg: color-mix(in srgb, ${gym.color} 19%, var(--surface)); --ev-border: ${gym.borderColor};`;
+
+            return `
+              <button
+                type="button"
+                class="gcal-event gym-${gym.id}"
+                style="top: ${topPct}%; height: ${heightPct}%; left: calc(${leftPct}% + 1px); width: calc(${widthPct}% - 2px); ${bgStyle}"
+                data-ev-day="${d.key}"
+                data-ev-idx="${idx}"
+                title="${item.time}–${endTime} · ${item.title} (${gym.name})"
+              >
+                <div class="ev-line1">
+                  <span class="ev-pill" style="background: ${gym.color}; color: ${gym.textColor}">${gym.badge}</span>
+                  <span class="ev-title">${item.title}</span>
+                </div>
+                <div class="ev-line2">${item.time} · ${gym.shortName}</div>
+              </button>
+            `;
+          })
+          .join("");
+
+        const nowMarker = isToday && showNowLine ? `<div class="now-line" style="top: ${nowTopPct}%"></div>` : "";
+
         return `
-          <button
-            type="button"
-            class="day-tab ${active ? "active" : ""}"
-            data-day-tab="${d.key}"
-            aria-pressed="${active}"
-          >
-            <span>${d.short}</span>
-            <span class="tab-count">${count}</span>
-          </button>
+          <div class="gcal-day-col ${isToday ? "is-today" : ""}">
+            ${gridLinesHtml}
+            ${nowMarker}
+            ${eventsHtml}
+          </div>
         `;
       })
       .join("");
 
-    mobileDayNavEl.querySelectorAll("[data-day-tab]").forEach((btn) => {
+    gcalBodyEl.innerHTML = `<div class="gcal-time-col">${timeLabelsHtml}</div>` + dayColsHtml;
+
+    // Klick-Handler für jeden Termin
+    gcalBodyEl.querySelectorAll(".gcal-event").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.activeMobileDay = btn.getAttribute("data-day-tab");
-        renderSchedule();
-      });
-    });
-
-    // 7-day columns
-    scheduleBoardEl.innerHTML = days
-      .map((d) => {
-        const list = byDay[d.key];
-        const isMobileActive = state.activeMobileDay === d.key;
-        const cardsHtml =
-          list.length === 0
-            ? `<div class="empty-day">No matching classes</div>`
-            : list
-                .map((item, idx) => {
-                  const gym = gymMap[item.gym];
-                  const endTime = addMinutes(item.time, item.duration);
-                  const itemId = `${d.key}-${idx}`;
-                  return `
-                    <article class="class-card" style="--gym-color: ${gym.color}">
-                      <div class="card-top">
-                        <span class="card-time">${item.time}–${endTime} <span class="card-dur">(${item.duration}m)</span></span>
-                        <span class="gym-badge" style="background: ${gym.color}">${gym.badge}</span>
-                      </div>
-                      <div class="card-title">${item.title}</div>
-                      <div class="card-bottom">
-                        <span class="card-gym-name" title="${gym.name}">${gym.shortName}</span>
-                        <button class="card-ics-btn" type="button" data-single-day="${d.key}" data-single-idx="${idx}" title="Download .ics for this weekly class">
-                          + .ics
-                        </button>
-                      </div>
-                    </article>
-                  `;
-                })
-                .join("");
-
-        return `
-          <section class="day-column ${isMobileActive ? "mobile-active" : ""}" aria-label="${d.label}">
-            <header class="day-col-header">
-              <h3>${d.label}</h3>
-              <span class="day-count-badge">${list.length}</span>
-            </header>
-            <div class="day-cards">${cardsHtml}</div>
-          </section>
-        `;
-      })
-      .join("");
-
-    // Bind single-card .ics buttons
-    scheduleBoardEl.querySelectorAll("[data-single-day]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const dayKey = btn.getAttribute("data-single-day");
-        const idx = Number(btn.getAttribute("data-single-idx"));
-        const item = byDay[dayKey][idx];
-        if (!item) return;
-        const gym = gymMap[item.gym];
-        const safeTitle = item.title.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "");
-        const filename = `${gym.name.replace(/[^a-zA-Z0-9]+/g, "_")}_${dayKey}_${item.time.replace(":", "")}_${safeTitle}.ics`;
-        downloadIcs([item], filename, `${item.title} (${gym.shortName})`);
-        showToast(`Downloaded ${item.title} (${dayKey} ${item.time})`);
+        const dayKey = btn.getAttribute("data-ev-day");
+        const idx = Number(btn.getAttribute("data-ev-idx"));
+        const ev = laidOutByDay[dayKey]?.[idx];
+        if (ev) openEventModal(ev.item);
       });
     });
   }
 
-  // Generate and download RFC 5545 .ics calendar file
+  // RFC 5545 .ics Kalenderdatei erzeugen
   function downloadIcs(classList, filename, calName) {
     const dayDateMap = Object.fromEntries(days.map((d) => [d.key, d.sampleDate]));
     const nowStamp = new Date().toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
@@ -328,7 +432,7 @@
     const lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//McFIT Wien Weekly Schedule//EN",
+      "PRODID:-//McFIT Wien Wochenkursplan//DE",
       "CALSCALE:GREGORIAN",
       "METHOD:PUBLISH",
       `X-WR-CALNAME:${calName}`,
@@ -368,7 +472,7 @@
         `DTEND;TZID=Europe/Vienna:${dateCompact}T${endCompact}`,
         `RRULE:FREQ=WEEKLY;BYDAY=${item.day}`,
         `SUMMARY:${item.title} (${gym.name})`,
-        `DESCRIPTION:Duration: ${item.duration} min at ${gym.name} (${gym.address})`,
+        `DESCRIPTION:Dauer: ${item.duration} Min. · ${gym.name}, ${gym.address}`,
         `LOCATION:${gym.name}, ${gym.address}`,
         "END:VEVENT"
       );
@@ -389,7 +493,12 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  // Event Listeners
+  // Event-Listener
+  toggleFiltersBtn.addEventListener("click", () => {
+    state.filtersVisible = !state.filtersVisible;
+    applyFiltersVisibility();
+  });
+
   toggleGymsBtn.addEventListener("click", () => {
     const isHidden = gymsDrawer.classList.toggle("hidden");
     toggleGymsBtn.setAttribute("aria-expanded", String(!isHidden));
@@ -400,62 +509,92 @@
     toggleGymsBtn.setAttribute("aria-expanded", "false");
   });
 
+  gymsDrawer.addEventListener("click", (e) => {
+    if (e.target === gymsDrawer) {
+      gymsDrawer.classList.add("hidden");
+      toggleGymsBtn.setAttribute("aria-expanded", "false");
+    }
+  });
+
+  closeEventModalBtn.addEventListener("click", () => {
+    eventModal.classList.add("hidden");
+  });
+
+  eventModal.addEventListener("click", (e) => {
+    if (e.target === eventModal) eventModal.classList.add("hidden");
+  });
+
+  eventModalIcsBtn.addEventListener("click", () => {
+    const item = state.activeModalEvent;
+    if (!item) return;
+    const gym = gymMap[item.gym];
+    const dayObj = days.find((d) => d.key === item.day);
+    const safeTitle = item.title.replace(/[^a-zA-Z0-9äöüÄÖÜß]+/g, "_").replace(/^_|_$/g, "");
+    const filename = `${gym.name.replace(/[^a-zA-Z0-9äöüÄÖÜß]+/g, "_")}_${dayObj.short}_${item.time.replace(":", "")}_${safeTitle}.ics`;
+    downloadIcs([item], filename, `${item.title} (${gym.shortName})`);
+    showToast(`${item.title} (${dayObj.short} ${item.time}) heruntergeladen`);
+    eventModal.classList.add("hidden");
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      gymsDrawer.classList.add("hidden");
+      eventModal.classList.add("hidden");
+    }
+  });
+
   document.getElementById("gymsAllBtn").addEventListener("click", () => {
     state.selectedGyms = new Set(gyms.map((g) => g.id));
     savePrefs();
     renderGymChips();
-    renderSchedule();
+    renderCalendar();
   });
 
   document.getElementById("gymsNoneBtn").addEventListener("click", () => {
     state.selectedGyms.clear();
     savePrefs();
     renderGymChips();
-    renderSchedule();
+    renderCalendar();
   });
 
   document.getElementById("classesAllBtn").addEventListener("click", () => {
     state.selectedDisciplines = new Set(allDisciplines);
     savePrefs();
     renderDisciplineChips();
-    renderSchedule();
+    renderCalendar();
   });
 
   document.getElementById("classesNoneBtn").addEventListener("click", () => {
     state.selectedDisciplines.clear();
     savePrefs();
     renderDisciplineChips();
-    renderSchedule();
+    renderCalendar();
   });
 
   document.querySelectorAll(".time-pill").forEach((pill) => {
-    if (pill.getAttribute("data-time") === state.timeFilter) {
-      pill.classList.add("active");
-    } else {
-      pill.classList.remove("active");
-    }
+    pill.classList.toggle("active", pill.getAttribute("data-time") === state.timeFilter);
     pill.addEventListener("click", () => {
       document.querySelectorAll(".time-pill").forEach((p) => p.classList.remove("active"));
       pill.classList.add("active");
       state.timeFilter = pill.getAttribute("data-time");
       savePrefs();
-      renderSchedule();
+      renderCalendar();
     });
   });
 
   searchInput.addEventListener("input", (e) => {
     state.searchQuery = e.target.value;
-    renderSchedule();
+    renderCalendar();
   });
 
   downloadAllBtn.addEventListener("click", () => {
     const filtered = getFilteredClasses();
     if (filtered.length === 0) {
-      showToast("No classes selected to export.");
+      showToast("Keine Kurse zum Exportieren ausgewählt.");
       return;
     }
-    downloadIcs(filtered, "McFIT_Wien_Custom_Schedule.ics", "McFIT Wien Custom Schedule");
-    showToast(`Exported ${filtered.length} weekly recurring class(es)`);
+    downloadIcs(filtered, "McFIT_Wien_Wochenplan.ics", "McFIT Wien Kursplan");
+    showToast(`${filtered.length} wöchentliche Kurse exportiert`);
   });
 
   themeToggleBtn.addEventListener("click", () => {
@@ -464,10 +603,11 @@
     savePrefs();
   });
 
-  // Initial Render
+  // Initialisierung
   applyTheme(state.theme);
+  applyFiltersVisibility();
   renderGymDirectory();
   renderGymChips();
   renderDisciplineChips();
-  renderSchedule();
+  renderCalendar();
 })();
