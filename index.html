@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>McFIT Wien — Weekly Class Finder</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <div>
+          <h1>McFIT Wien Classes</h1>
+          <p class="subtitle">Weekly schedule across 6 Vienna studios</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="toggleGymsBtn" class="btn btn-secondary" type="button" aria-expanded="false" aria-controls="gymsDrawer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+            <circle cx="12" cy="10" r="3"></circle>
+          </svg>
+          <span>Gyms &amp; Maps</span>
+        </button>
+
+        <button id="downloadAllBtn" class="btn btn-primary" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+            <path d="M12 14v4"></path>
+            <path d="M10 16l2 2 2-2"></path>
+          </svg>
+          <span>Export Visible (<span id="visibleCount">0</span>)</span>
+        </button>
+
+        <button id="themeToggleBtn" class="btn btn-icon" type="button" title="Toggle dark/light theme" aria-label="Toggle dark/light theme">
+          <span id="themeIcon">🌙</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Collapsible Gym Directory -->
+    <section id="gymsDrawer" class="gyms-drawer hidden" aria-label="Gym Locations and Addresses">
+      <div class="drawer-header">
+        <h2>Vienna Studio Directory</h2>
+        <button id="closeGymsBtn" class="btn-text" type="button">Close ✕</button>
+      </div>
+      <div id="gymDirectoryGrid" class="gym-directory-grid"></div>
+    </section>
+
+    <!-- Filter Controls -->
+    <section class="filters-panel" aria-label="Schedule Filters">
+      <div class="filter-group">
+        <div class="filter-group-header">
+          <span class="filter-label">Studios</span>
+          <div class="filter-quick-actions">
+            <button id="gymsAllBtn" class="btn-text" type="button">All</button>
+            <span class="sep">·</span>
+            <button id="gymsNoneBtn" class="btn-text" type="button">None</button>
+          </div>
+        </div>
+        <div id="gymFilters" class="chip-row"></div>
+      </div>
+
+      <div class="filter-group">
+        <div class="filter-group-header">
+          <span class="filter-label">Classes</span>
+          <div class="filter-quick-actions">
+            <button id="classesAllBtn" class="btn-text" type="button">All</button>
+            <span class="sep">·</span>
+            <button id="classesNoneBtn" class="btn-text" type="button">None</button>
+          </div>
+        </div>
+        <div id="disciplineFilters" class="chip-row"></div>
+      </div>
+
+      <div class="filter-footer">
+        <div class="time-filters" role="group" aria-label="Time of day">
+          <button class="time-pill active" data-time="all" type="button">All day</button>
+          <button class="time-pill" data-time="morning" type="button">Morning (&lt;12:00)</button>
+          <button class="time-pill" data-time="afternoon" type="button">Afternoon (12–17)</button>
+          <button class="time-pill" data-time="evening" type="button">Evening (17:00+)</button>
+        </div>
+
+        <div class="search-wrap">
+          <input id="searchInput" type="search" placeholder="Search class or studio..." aria-label="Search class or studio" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Mobile Sticky Day Switcher -->
+    <nav id="mobileDayNav" class="mobile-day-nav" aria-label="Select day of week"></nav>
+
+    <!-- Weekly Schedule Grid -->
+    <section id="scheduleBoard" class="schedule-board" aria-label="Weekly Class Schedule"></section>
+  </main>
+
+  <footer class="container footer">
+    <p>All events export in <strong>Europe/Vienna</strong> time as weekly recurring entries for Google Calendar, Apple Calendar, or Outlook.</p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
