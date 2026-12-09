@@ -1,10 +1,9 @@
-// McFIT Wien — Wöchentlicher Kursplan & Studio-Verzeichnis
-// Diese Datei kann jederzeit bearbeitet werden, um Kurse oder Studios hinzuzufügen oder zu ändern.
+// McFIT Wien — Wöchentlicher Kursplan & Studio-Verzeichnis (v3)
+// Diese Datei kann jederzeit bearbeitet werden, um Kurse oder Studios zu aktualisieren.
 
 window.GYM_DATA = {
+  version: 3,
   timezone: "Europe/Vienna",
-  startHour: 8,
-  endHour: 21,
   days: [
     { key: "MO", short: "Mo", label: "Montag", sampleDate: "2026-12-14" },
     { key: "TU", short: "Di", label: "Dienstag", sampleDate: "2026-12-15" },
@@ -25,6 +24,8 @@ window.GYM_DATA = {
       color: "#FACC15",
       borderColor: "#CA8A04",
       textColor: "#111827",
+      lightBg: "#FEF08A",
+      darkBg: "#EAB308",
       mapsUrl: "https://www.google.com/maps/search/?api=1&query=McFIT+Wien+Neubau+Mariahilfer+Str.+96+1070+Wien"
     },
     {
@@ -34,9 +35,11 @@ window.GYM_DATA = {
       shortName: "Vio Plaza",
       address: "Schönbrunner Str. 230, 1120 Wien",
       hours: "24 Stunden geöffnet",
-      color: "#DB2777",
-      borderColor: "#BE185D",
+      color: "#E11D48",
+      borderColor: "#BE123C",
       textColor: "#FFFFFF",
+      lightBg: "#FFE4E6",
+      darkBg: "#4C0519",
       mapsUrl: "https://www.google.com/maps/search/?api=1&query=McFIT+WIEN+VIO+PLAZA+Sch%C3%B6nbrunner+Str.+230+1120+Wien"
     },
     {
@@ -49,6 +52,8 @@ window.GYM_DATA = {
       color: "#2563EB",
       borderColor: "#1D4ED8",
       textColor: "#FFFFFF",
+      lightBg: "#DBEAFE",
+      darkBg: "#172554",
       mapsUrl: "https://www.google.com/maps/search/?api=1&query=McFIT+Wien+Lugnercity+Gablenzgasse+5+1150+Wien"
     },
     {
@@ -58,9 +63,11 @@ window.GYM_DATA = {
       shortName: "Wienerberg",
       address: "Triester Str. 64, 1100 Wien",
       hours: "24 Stunden geöffnet",
-      color: "#DC2626",
-      borderColor: "#B91C1C",
+      color: "#EA580C",
+      borderColor: "#C2410C",
       textColor: "#FFFFFF",
+      lightBg: "#FFEDD5",
+      darkBg: "#431407",
       mapsUrl: "https://www.google.com/maps/search/?api=1&query=McFIT+Wien+Wienerberg+Triester+Str.+64+1100+Wien"
     },
     {
@@ -73,6 +80,8 @@ window.GYM_DATA = {
       color: "#7C3AED",
       borderColor: "#6D28D9",
       textColor: "#FFFFFF",
+      lightBg: "#EDE9FE",
+      darkBg: "#2E1065",
       mapsUrl: "https://www.google.com/maps/search/?api=1&query=McFIT+Wien+J%C3%A4gerstra%C3%9Fe+66+1200+Wien"
     },
     {
@@ -85,6 +94,8 @@ window.GYM_DATA = {
       color: "#0D9488",
       borderColor: "#0F766E",
       textColor: "#FFFFFF",
+      lightBg: "#CCFBF1",
+      darkBg: "#042F2E",
       mapsUrl: "https://www.google.com/maps/search/?api=1&query=McFIT+Wien+Floridsdorf+Br%C3%BCnner+Str.+73a+1210+Wien"
     }
   ],

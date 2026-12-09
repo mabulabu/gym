@@ -4,39 +4,37 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>McFIT Wien — Wochenkursplan</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Kompakte Kopfzeile -->
+    <!-- Kopfzeile -->
     <header class="topbar">
-      <div class="topbar-inner">
-        <div class="brand">
-          <span class="brand-mark" aria-hidden="true">M</span>
-          <div class="brand-text">
-            <h1>McFIT Wien Kursplan</h1>
-            <span class="subtitle">6 Wiener Studios · Wochenansicht</span>
-          </div>
+      <div class="topbar-left">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <div class="brand-title-wrap">
+          <h1>McFIT Wien</h1>
+          <span class="brand-sub">Kursplan</span>
         </div>
 
-        <div class="topbar-actions">
-          <button id="toggleFiltersBtn" class="btn btn-secondary" type="button" aria-expanded="true" aria-controls="filtersPanel">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
-            </svg>
-            <span>Filter</span>
-          </button>
+        <div class="view-switch" role="tablist" aria-label="Ansicht wählen">
+          <button id="viewWeekBtn" class="view-tab active" type="button" role="tab" aria-selected="true">Woche</button>
+          <button id="viewListBtn" class="view-tab" type="button" role="tab" aria-selected="false">Liste</button>
+        </div>
+      </div>
 
-          <button id="toggleGymsBtn" class="btn btn-secondary" type="button" aria-expanded="false" aria-controls="gymsDrawer">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-              <circle cx="12" cy="10" r="3"></circle>
-            </svg>
-            <span>Studios &amp; Maps</span>
-          </button>
+      <div class="topbar-right">
+        <button id="toggleGymsBtn" class="btn btn-ghost" type="button" aria-haspopup="dialog">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+            <circle cx="12" cy="10" r="3"></circle>
+          </svg>
+          <span class="btn-label-hide-xs">Studios &amp; Maps</span>
+        </button>
 
-          <button id="downloadAllBtn" class="btn btn-primary" type="button" title="Sichtbaren Wochenplan als .ics-Datei herunterladen">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <div class="export-menu-wrap">
+          <button id="exportMenuBtn" class="btn btn-primary" type="button" aria-expanded="false" aria-controls="exportMenu">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
               <line x1="16" y1="2" x2="16" y2="6"></line>
               <line x1="8" y1="2" x2="8" y2="6"></line>
@@ -44,97 +42,142 @@
               <path d="M12 14v4"></path>
               <path d="M10 16l2 2 2-2"></path>
             </svg>
-            <span>Exportieren (<span id="visibleCount">0</span>)</span>
+            <span>Export (<span id="visibleCount">0</span>)</span>
           </button>
 
-          <button id="themeToggleBtn" class="btn btn-icon" type="button" title="Hell-/Dunkelmodus wechseln" aria-label="Hell-/Dunkelmodus wechseln">
-            <span id="themeIcon">🌙</span>
-          </button>
+          <div id="exportMenu" class="dropdown-menu hidden" role="menu">
+            <button id="exportVisibleBtn" class="dropdown-item" type="button" role="menuitem">
+              <span class="di-title">Sichtbaren Plan herunterladen (.ics)</span>
+              <span id="exportVisibleSub" class="di-sub">Alle aktuell gefilterten Kurse</span>
+            </button>
+            <button id="exportStarredBtn" class="dropdown-item" type="button" role="menuitem">
+              <span class="di-title">★ Nur gemerkte Kurse (.ics)</span>
+              <span id="exportStarredSub" class="di-sub">0 Kurse gemerkt</span>
+            </button>
+            <div class="dropdown-divider"></div>
+            <button id="clearStarredBtn" class="dropdown-item dropdown-danger" type="button" role="menuitem">
+              <span class="di-title">Gemerkte Auswahl leeren</span>
+            </button>
+          </div>
         </div>
+
+        <button id="themeToggleBtn" class="btn btn-icon" type="button" title="Hell-/Dunkelmodus wechseln" aria-label="Hell-/Dunkelmodus wechseln">
+          <span id="themeIcon">🌙</span>
+        </button>
       </div>
     </header>
 
-    <!-- Kompakte Filterleiste -->
-    <section id="filtersPanel" class="filters-panel" aria-label="Kurs- und Studiofilter">
-      <div class="filter-row">
-        <div class="filter-row-head">
-          <span class="filter-label">Studios:</span>
-          <button id="gymsAllBtn" class="btn-text" type="button">Alle</button>
-          <span class="sep">·</span>
-          <button id="gymsNoneBtn" class="btn-text" type="button">Keine</button>
+    <!-- Kompakte Steuerleiste (Studios + Kurs-Auswahl + Suche) -->
+    <section class="control-bar" aria-label="Studio- und Kursauswahl">
+      <div class="control-row-main">
+        <div class="studio-strip-wrap">
+          <div id="gymFilters" class="studio-strip"></div>
+          <div class="quick-links">
+            <button id="gymsAllBtn" class="link-btn" type="button">Alle</button>
+            <span class="dot-sep">·</span>
+            <button id="gymsNoneBtn" class="link-btn" type="button">Keine</button>
+          </div>
         </div>
-        <div id="gymFilters" class="chip-row"></div>
+
+        <div class="control-right-tools">
+          <button id="starFilterBtn" class="tool-pill" type="button" aria-pressed="false" title="Nur gemerkte Kurse anzeigen">
+            <span>★ Gemerkt</span>
+            <span id="starredCountBadge" class="mini-badge">0</span>
+          </button>
+
+          <button id="toggleCoursesBtn" class="tool-pill" type="button" aria-expanded="false" aria-controls="coursesDrawer">
+            <span>Kurse</span>
+            <span id="coursesCountBadge" class="mini-badge">Alle</span>
+            <span id="coursesChevron" class="chevron">▾</span>
+          </button>
+        </div>
       </div>
 
-      <div class="filter-row">
-        <div class="filter-row-head">
-          <span class="filter-label">Kurse:</span>
-          <button id="classesAllBtn" class="btn-text" type="button">Alle</button>
-          <span class="sep">·</span>
-          <button id="classesNoneBtn" class="btn-text" type="button">Keine</button>
-        </div>
-        <div id="disciplineFilters" class="chip-row"></div>
-      </div>
+      <!-- Aufklappbarer Kurs-, Zeit- & Suchfilter -->
+      <div id="coursesDrawer" class="courses-drawer hidden">
+        <div class="courses-drawer-top">
+          <div class="courses-head-left">
+            <span class="drawer-label">Kursarten</span>
+            <button id="classesAllBtn" class="link-btn" type="button">Alle</button>
+            <span class="dot-sep">·</span>
+            <button id="classesNoneBtn" class="link-btn" type="button">Keine</button>
+          </div>
 
-      <div class="filter-row filter-row-bottom">
-        <div class="time-filters" role="group" aria-label="Tageszeit">
-          <button class="time-pill active" data-time="all" type="button">Ganzer Tag</button>
-          <button class="time-pill" data-time="morning" type="button">Vormittag (&lt;12)</button>
-          <button class="time-pill" data-time="afternoon" type="button">Nachmittag (12–17)</button>
-          <button class="time-pill" data-time="evening" type="button">Abend (ab 17)</button>
+          <div class="courses-head-right">
+            <div class="time-seg" role="group" aria-label="Tageszeit">
+              <button class="time-pill active" data-time="all" type="button">Alle</button>
+              <button class="time-pill" data-time="morning" type="button">Vormittag</button>
+              <button class="time-pill" data-time="evening" type="button">Abend</button>
+            </div>
+            <input id="searchInput" class="search-input" type="search" placeholder="Suchen..." aria-label="Kurs oder Studio suchen" />
+          </div>
         </div>
-
-        <div class="search-wrap">
-          <input id="searchInput" type="search" placeholder="Kurs oder Studio suchen..." aria-label="Kurs oder Studio suchen" />
-        </div>
+        <div id="disciplineFilters" class="discipline-grid"></div>
       </div>
     </section>
 
-    <!-- Google-Kalender-Wochenraster (ohne Scrollen auf einen Blick) -->
-    <main class="gcal-wrapper" aria-label="Wochenkalender">
-      <div id="gcalHeader" class="gcal-header"></div>
-      <div id="gcalBody" class="gcal-body"></div>
+    <!-- Hauptbereich: Google-Kalender-Woche ODER Tagesliste -->
+    <main class="main-stage">
+      <!-- Google Calendar 7-Tage Wochenraster -->
+      <section id="weekView" class="gcal-wrapper" aria-label="Wochenkalender">
+        <div id="gcalHeader" class="gcal-header"></div>
+        <div id="gcalBody" class="gcal-body"></div>
+      </section>
+
+      <!-- Alternative Tageslisten-Ansicht -->
+      <section id="listView" class="list-view hidden" aria-label="Tagesansicht">
+        <div id="listDayTabs" class="list-day-tabs"></div>
+        <div id="listCardsContainer" class="list-cards-container"></div>
+      </section>
     </main>
   </div>
 
-  <!-- Studio-Verzeichnis Modal/Drawer -->
-  <div id="gymsDrawer" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gymsDrawerTitle">
+  <!-- Schwebende Vorschau beim Überfahren (Desktop) -->
+  <div id="hoverCard" class="hover-card hidden" aria-hidden="true"></div>
+
+  <!-- Studio-Verzeichnis Modal -->
+  <div id="gymsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gymsModalTitle">
     <div class="modal-card modal-wide">
       <div class="modal-header">
-        <h2 id="gymsDrawerTitle">Wiener McFIT Studios &amp; Adressen</h2>
-        <button id="closeGymsBtn" class="btn-icon-close" type="button" aria-label="Schließen">✕</button>
+        <div>
+          <h2 id="gymsModalTitle">Wiener McFIT Studios</h2>
+          <p class="modal-sub">Adressen, Google Maps Links &amp; Schnellfilter</p>
+        </div>
+        <button id="closeGymsModalBtn" class="close-btn" type="button" aria-label="Schließen">✕</button>
       </div>
       <div id="gymDirectoryGrid" class="gym-directory-grid"></div>
     </div>
   </div>
 
-  <!-- Kurs-Detail Modal beim Anklicken eines Termins -->
+  <!-- Kurs-Detail Modal -->
   <div id="eventModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="eventModalTitle">
     <div class="modal-card modal-narrow">
       <div class="modal-header">
-        <div class="event-modal-badge-row">
+        <div class="event-modal-meta">
           <span id="eventModalBadge" class="gym-badge">NEU</span>
-          <span id="eventModalDayTime" class="event-modal-time">Montag · 18:00–18:50 Uhr</span>
+          <span id="eventModalDayTime" class="event-modal-time">Montag · 18:00–18:50</span>
         </div>
-        <button id="closeEventModalBtn" class="btn-icon-close" type="button" aria-label="Schließen">✕</button>
+        <button id="closeEventModalBtn" class="close-btn" type="button" aria-label="Schließen">✕</button>
       </div>
+
       <h2 id="eventModalTitle" class="event-modal-title">Kursname</h2>
-      <p id="eventModalGym" class="event-modal-gym">McFIT Wien-Neubau</p>
-      <p id="eventModalAddress" class="event-modal-address">Mariahilfer Str. 96, 1070 Wien</p>
+      <div class="event-modal-info">
+        <div id="eventModalGym" class="event-modal-gym">McFIT Wien-Neubau</div>
+        <div id="eventModalAddress" class="event-modal-address">Mariahilfer Str. 96, 1070 Wien</div>
+        <div class="event-modal-repeat">Wiederholt sich wöchentlich · Europe/Vienna</div>
+      </div>
+
       <div class="event-modal-actions">
-        <a id="eventModalMaps" class="btn btn-secondary" href="#" target="_blank" rel="noopener noreferrer">
-          Google Maps ↗
-        </a>
-        <button id="eventModalIcsBtn" class="btn btn-primary" type="button">
-          + In Kalender (.ics)
-        </button>
+        <button id="eventModalStarBtn" class="btn btn-star" type="button">★ Merken</button>
+        <a id="eventModalMaps" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer">Maps ↗</a>
+        <button id="eventModalIcsBtn" class="btn btn-primary" type="button">+ Kalender (.ics)</button>
       </div>
     </div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="data.js"></script>
-  <script src="app.js"></script>
+  <script src="data.js?v=3"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
