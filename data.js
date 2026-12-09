@@ -1,8 +1,8 @@
-// McFIT Wien — Wöchentlicher Kursplan & Studio-Verzeichnis (v4)
+// McFIT Wien — Wöchentlicher Kursplan & Studio-Verzeichnis (v5)
 // Diese Datei kann jederzeit bearbeitet werden, um Kurse oder Studios zu aktualisieren.
 
 window.GYM_DATA = {
-  version: 4,
+  version: 5,
   timezone: "Europe/Vienna",
   days: [
     { key: "MO", jsDay: 1, short: "Mo", label: "Montag" },

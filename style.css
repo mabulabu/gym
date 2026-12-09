@@ -1154,7 +1154,8 @@ body {
   }
 
   .cal-grid.mode-7 .cb-time {
-    font-size: 0.63rem;
+    font-size: 0.56rem;
+    letter-spacing: -0.04em;
   }
 
   .cal-grid.mode-7 .cb-badge,

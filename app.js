@@ -77,6 +77,16 @@
     return `${String(endH).padStart(2, "0")}:${String(endM).padStart(2, "0")}`;
   }
 
+  function formatCompactTime(timeStr) {
+    const [h, m] = timeStr.split(":");
+    const hour = String(Number(h));
+    return m === "00" ? hour : `${hour}:${m}`;
+  }
+
+  function formatTimeRange(startStr, endStr) {
+    return `${formatCompactTime(startStr)}-${formatCompactTime(endStr)}`;
+  }
+
   // ===== Gespeicherte Nutzer-Einstellungen =====
   const STORAGE_KEY = "mcfit_wien_v4_prefs";
   function loadPrefs() {
@@ -590,7 +600,7 @@
               title="${item.time}–${endTime} · ${item.title} (${gym.name})"
             >
               <div class="cb-top">
-                <span class="cb-time">${isStarred ? "★" : ""}${item.time}${!isWeek ? ` <span class="cb-dur">· ${item.duration}m</span>` : ""}</span>
+                <span class="cb-time">${isStarred ? "★" : ""}${formatTimeRange(item.time, endTime)}</span>
                 <span class="cb-badge" style="background: ${gym.color}; color: ${gym.textColor}">${gym.badge}</span>
               </div>
               <div class="cb-title">${displayTitle}</div>
